@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 
 const ACCESS_KEY = String(process.env.PHASE0_STOREFRONT_ADMIN_PROXY_KEY || "").trim();
 const ADMIN_PROBE_KEY = String(process.env.PHASE0_ADMIN_DB_RUNTIME_PROBE_KEY || "").trim();
-const ADMIN_BASE_URL = String(process.env.ROSTA_ADMIN_URL || process.env.ADMIN_BASE_URL || "https://rostapanel.zeabur.app").trim().replace(/\/$/, "");
+const ADMIN_BASE_URL = String(process.env.ROSTA_ADMIN_URL || process.env.ADMIN_BASE_URL || "https://rostapanel.ruthistanbul.com").trim().replace(/\/$/, "");
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
