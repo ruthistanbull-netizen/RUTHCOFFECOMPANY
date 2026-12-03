@@ -9,7 +9,7 @@ import {
 import { hasRuthWorkspaceAccess, prepareRRHubWorkspaceForDocument } from "@/lib/rrHubRuntime";
 
 const RUTH_ADMIN_URL = (
-  process.env.NEXT_PUBLIC_RUTH_ADMIN_URL || "https://ruthcommerce.zeabur.app"
+  process.env.NEXT_PUBLIC_RUTH_ADMIN_URL || "https://panel.ruthistanbul.com"
 ).replace(/\/$/, "");
 
 const RUTH_ENTERED_KEY = "rr_hub_ruth_entered_v1";
