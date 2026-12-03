@@ -3,11 +3,11 @@ import test from "node:test";
 import {
   fetchRostaMediaHeaders, normalizeRostaSupabaseUrl, rostaMediaCacheControl,
   rostaPublicMediaReferences, rostaPublicMediaUrl,
-  ROSTA_RETIRED_CLOUD_URL, ROSTA_SELF_HOSTED_SUPABASE_URL, ROSTA_STORE_URL,
+  ROSTA_RETIRED_CLOUD_URL, ROSTA_SELF_HOSTED_SUPABASE_URL, ROSTA_STORE_URL, ROSTA_LEGACY_SELF_HOSTED_URL, ROSTA_LEGACY_STORE_URL,
 } from "../src/rosta-media.ts";
 
 test("missing and retired configuration both resolve to the self-host database", () => {
-  for (const url of [undefined, "", ROSTA_RETIRED_CLOUD_URL, ROSTA_SELF_HOSTED_SUPABASE_URL + "/rest/v1/"]) {
+  for (const url of [undefined, "", ROSTA_LEGACY_SELF_HOSTED_URL, ROSTA_RETIRED_CLOUD_URL, ROSTA_SELF_HOSTED_SUPABASE_URL + "/rest/v1/"]) {
     assert.equal(normalizeRostaSupabaseUrl(url), ROSTA_SELF_HOSTED_SUPABASE_URL);
   }
 });
@@ -50,6 +50,8 @@ test("encoded public filenames, transforms and revisions survive rewriting", () 
 test("storefront media stays on the current storefront origin, including uploaded gateway URLs", () => {
   const path = "/api/rosta-media/rosta-media/theme/photo.webp?v=4";
   assert.equal(rostaPublicMediaUrl(ROSTA_STORE_URL + path, ""), path);
+  assert.equal(rostaPublicMediaUrl(ROSTA_LEGACY_STORE_URL + path, ""), path);
+  assert.equal(rostaPublicMediaUrl(`${ROSTA_LEGACY_SELF_HOSTED_URL}/storage/v1/object/public/rosta-media/theme/photo.webp?v=4`, ""), path);
   assert.equal(rostaPublicMediaUrl(`${ROSTA_RETIRED_CLOUD_URL}/storage/v1/object/public/rosta-media/theme/photo.webp?v=4`, ""), path);
   assert.equal(rostaPublicMediaUrl("https://foreign.test" + path, ""), "https://foreign.test" + path);
 });
