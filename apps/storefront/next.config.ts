@@ -4,14 +4,14 @@ const themeEditorOrigins = (
   process.env.THEME_EDITOR_ORIGINS ||
   process.env.NEXT_PUBLIC_ADMIN_URL ||
   process.env.NEXT_PUBLIC_PANEL_URL ||
-  "https://rostapanel.zeabur.app http://localhost:* https://localhost:*"
+  "https://rostapanel.ruthistanbul.com http://localhost:* https://localhost:*"
 )
   .split(/[\s,]+/)
   .map((value) => value.trim())
   .filter(Boolean)
   .join(" ");
 // Embed the migrated database URL in browser bundles as well as the CSP.
-const supabaseHttpOrigin = "https://rosta-supabase.tail178b60.ts.net";
+const supabaseHttpOrigin = "https://rostadb.ruthistanbul.com";
 
 const supabaseWsOrigin = supabaseHttpOrigin.replace(/^http/, "ws");
 const contentSecurityPolicy = [
