@@ -138,7 +138,7 @@ Deno.serve(async (request) => {
     return json({ ok: false, error: "Unauthorized" }, 401);
   }
 
-  const adminInternalUrl = clean(config.admin_internal_url) || "https://rostapanel.zeabur.app";
+  const adminInternalUrl = clean(config.admin_internal_url) || "https://rostapanel.ruthistanbul.com";
   const adminInternalSecret = clean(internalConfig?.secret);
   const workerId = `supabase:${crypto.randomUUID()}`;
   const startedAt = new Date().toISOString();
