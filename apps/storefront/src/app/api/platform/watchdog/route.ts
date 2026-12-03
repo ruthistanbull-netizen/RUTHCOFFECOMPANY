@@ -9,7 +9,7 @@ const PROBE_TIMEOUT_MS = 5_000;
 const DB_TIMEOUT_MS = 2_500;
 const MIN_RUN_GAP_MS = 45_000;
 const LEASE_SECONDS = 240;
-const DEFAULT_ADMIN_BASE_URL = "https://rostapanel.zeabur.app";
+const DEFAULT_ADMIN_BASE_URL = "https://rostapanel.ruthistanbul.com";
 const ARCHITECTURE_VERSION = "resilience-v4.0.0";
 let lastRunAt = 0;
 
