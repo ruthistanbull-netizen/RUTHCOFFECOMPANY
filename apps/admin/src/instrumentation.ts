@@ -1,6 +1,6 @@
 import { joinInternalServiceUrl, resolveInternalServiceBaseUrl } from "@ruth-commerce/commerce-core";
 
-const CANONICAL_ADMIN_HOST = "rostapanel.zeabur.app";
+const CANONICAL_ADMIN_HOST = "rostapanel.ruthistanbul.com";
 
 function installZeaburSelfFetchLoopback() {
   const port = String(process.env.PORT || "").trim();
