@@ -147,7 +147,7 @@ export default async function RootLayout({
     ? { id: cartCrossSellSection.id, enabled: cartCrossSellSection.enabled, settings: cartCrossSellSection.v2Settings || {} }
     : null;
 
-  const themeEditorOrigins = (process.env.THEME_EDITOR_ORIGINS || process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NEXT_PUBLIC_PANEL_URL || "https://rostapanel.zeabur.app http://localhost:* https://localhost:*")
+  const themeEditorOrigins = (process.env.THEME_EDITOR_ORIGINS || process.env.NEXT_PUBLIC_ADMIN_URL || process.env.NEXT_PUBLIC_PANEL_URL || "https://rostapanel.ruthistanbul.com http://localhost:* https://localhost:*")
     .split(/[\s,]+/)
     .map((value) => value.trim())
     .filter(Boolean);
