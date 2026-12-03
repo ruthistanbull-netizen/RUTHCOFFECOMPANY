@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ADMIN_ORIGIN = (process.env.ADMIN_API_ORIGIN || process.env.NEXT_PUBLIC_PANEL_URL || "https://rostapanel.zeabur.app").replace(/\/+$/, "");
+const ADMIN_ORIGIN = (process.env.ADMIN_API_ORIGIN || process.env.NEXT_PUBLIC_PANEL_URL || "https://rostapanel.ruthistanbul.com").replace(/\/+$/, "");
 
 function normalizeEmail(value: unknown) {
   return typeof value === "string" ? value.trim().toLocaleLowerCase("tr-TR") : "";
