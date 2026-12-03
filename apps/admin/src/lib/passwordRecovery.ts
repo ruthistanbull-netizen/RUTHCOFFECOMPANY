@@ -3,11 +3,11 @@ export type PasswordRecoveryTarget = "storefront" | "admin";
 export const PASSWORD_RECOVERY_SUBJECT = "ROSTA | Şifre Yenileme";
 
 const RESET_URLS: Record<PasswordRecoveryTarget, string> = {
-  storefront: "https://rostacoffecompany.zeabur.app/reset-password",
-  admin: "https://rostapanel.zeabur.app/reset-password",
+  storefront: "https://rosta.ruthistanbul.com/reset-password",
+  admin: "https://rostapanel.ruthistanbul.com/reset-password",
 };
 
-const STOREFRONT_ACCOUNT_ACTIVATION_URL = "https://rostacoffecompany.zeabur.app/activate-account";
+const STOREFRONT_ACCOUNT_ACTIVATION_URL = "https://rosta.ruthistanbul.com/activate-account";
 
 export function normalizeRecoveryEmail(value: unknown) {
   return typeof value === "string" ? value.trim().toLocaleLowerCase("tr-TR") : "";
