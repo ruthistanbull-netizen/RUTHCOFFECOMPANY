@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-const CANONICAL_ADMIN_INTERNAL_URL = "https://rostapanel.zeabur.app";
+const CANONICAL_ADMIN_INTERNAL_URL = "https://rostapanel.ruthistanbul.com";
 
 function isRetiredAdminUrl(value: string) {
   try {
