@@ -212,25 +212,58 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const metric = validMetric(url.searchParams.get("metric"));
     const period = validPeriod(url.searchParams.get("period"));
-    const bounds = getDateRange(PERIOD_RANGES[period]);
-    const from = bounds.from;
-    const to = bounds.to;
-
+    // Dashboard market card requests the exact same range as /api/summary.
+    // Keep the original independent trend contract unchanged.
+    const selectedRange = metric === "sales" ? url.searchParams.get("range") : null;
+    const bounds = getDateRange(selectedRange ?? PERIOD_RANGES[period]);
+    let from = bounds.from;
+    let to = bounds.to;
+    if (selectedRange === "all") {
+      const earliest = await auth.supabase.from("orders").select("created_at")
+        .not("created_at", "is", null).order("created_at", { ascending: true }).limit(1);
+      if (earliest.error) throw new Error(earliest.error.message);
+      const first = earliest.data?.[0]?.created_at;
+      const p = istanbulParts(first || new Date());
+      from = istanbulStart(p.year, p.month, p.date);
+      to = getDateRange("today").to;
+    }
     if (!from || !to) throw new Error("Grafik tarih aralığı oluşturulamadı.");
+    // The active period must not show future empty slots as declining sales.
+    if (selectedRange && to.getTime() > Date.now() && from.getTime() < Date.now()) {
+      to = new Date();
+    }
 
-    const buckets = buildBuckets(period, from, to);
+    // At most 32 evenly spaced date buckets, or hourly for a single day.
+    const days = Math.ceil((to.getTime() - from.getTime()) / DAY_MS);
+    const step = Math.max(1, Math.ceil(days / 32)) * DAY_MS;
+    const buckets = selectedRange
+      ? days <= 1 ? hourlyBuckets(from, to) : Array.from(
+          { length: Math.ceil(days / (step / DAY_MS)) }, (_, i) => {
+            const start = new Date(from!.getTime() + i * step);
+            const end = new Date(Math.min(to!.getTime(), start.getTime() + step));
+            const last = new Date(end.getTime() - 1);
+            const label = step === DAY_MS ? dayLabel(start, false) :
+              dayLabel(start, false) + " – " + dayLabel(last, false);
+            return { key: start.toISOString(), label, start, end };
+          })
+      : buildBuckets(period, from, to);
 
     if (metric === "sales") {
-      const result = await auth.supabase
-        .from("orders")
-        .select("id,total_amount,status,payment_status,created_at,imported_source,customer_note,admin_note")
-        .gte("created_at", from.toISOString())
-        .lt("created_at", to.toISOString())
-        .order("created_at", { ascending: true });
-
-      if (result.error) throw new Error(result.error.message);
-
-      const paidOrders = ((result.data || []) as SalesOrder[]).filter((order) => order.created_at && !testOrder(order) && paid(order));
+      const orders: SalesOrder[] = [];
+      for (let page = 0; ; page++) {
+        if (page >= 250) throw new Error("Satış grafiği için daha kısa bir dönem seçin.");
+        const result = await auth.supabase.from("orders")
+          .select("id,total_amount,status,payment_status,created_at,imported_source,customer_note,admin_note")
+          .gte("created_at", from.toISOString())
+          .lt("created_at", to.toISOString())
+          .order("created_at", { ascending: true }).order("id", { ascending: true })
+          .range(page * 200, page * 200 + 199);
+        if (result.error) throw new Error(result.error.message);
+        const rows = (result.data || []) as SalesOrder[];
+        orders.push(...rows);
+        if (rows.length < 200) break;
+      }
+      const paidOrders = orders.filter((order) => order.created_at && !testOrder(order) && paid(order));
       const refunds = await successfulRefundsForOrders(auth.supabase, paidOrders.map((order) => String(order.id)));
       const refundsByOrderId = new Map<string, number>();
       for (const refund of refunds) {
@@ -242,7 +275,11 @@ export async function GET(request: Request) {
       const totals = new Map<string, { value: number; secondary: number }>();
       for (const order of paidOrders) {
         if (!order.created_at) continue;
-        const key = keyForPeriod(period, order.created_at);
+        const timestamp = new Date(order.created_at).getTime();
+        const key = selectedRange
+          ? buckets.find(b => timestamp >= b.start.getTime() && timestamp < b.end.getTime())?.key
+          : keyForPeriod(period, order.created_at);
+        if (!key) continue;
         const current = totals.get(key) || { value: 0, secondary: 0 };
         const gross = Math.max(0, number(order.total_amount));
         const refunded = Math.min(gross, Math.max(0, refundsByOrderId.get(String(order.id)) || 0));
@@ -267,6 +304,7 @@ export async function GET(request: Request) {
           metric,
           period,
           format: "currency",
+          ...(selectedRange ? { range: selectedRange } : {}),
           title: `${METRIC_LABELS[metric]} — ${PERIOD_LABELS[period]}`,
           series,
         },
