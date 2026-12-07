@@ -86,6 +86,9 @@ async function expenseRows(db: Db, from: string, to: string): Promise<RawExpense
 export async function expenseBreakdown(db: Db, from: string, to: string, baseReport?: {
   current?: { cogs?: unknown };
   monthly?: Array<{date: string; values: {cogs?: unknown}}>;
+  series?: Array<{date: string; values: {cogs?: unknown}}>;
+  from?: string;
+  to?: string;
 }) {
   const raw = await expenseRows(db, from, to);
   const needsRate = raw.some(e => e.currency === "USD" || e.currency === "EUR");
@@ -139,6 +142,20 @@ export async function expenseBreakdown(db: Db, from: string, to: string, baseRep
         round((monthly[month] || 0) + Number(monthCogs || 0));
     }
   }
+  // Date-aligned expense series, including converted expense rows and COGS.
+  // Bucket boundaries are the same as the finance RPC; no proportional split.
+  const periods = baseReport?.series || [];
+  const expenseSeries = periods.map((period, i) => {
+    const start = String(period.date).slice(0,10);
+    const next = periods[i+1] ? String(periods[i+1].date).slice(0,10) : null;
+    const cost = period.values.cogs;
+    if (cost == null || !Number.isFinite(Number(cost))) return {date:start,value:null};
+    const inside = (day:string) => day >= start && (!next || day < next);
+    const expense = rows.filter(row => inside(row.occurred_on.slice(0,10)))
+      .reduce((sum,row) => sum + row.tryNet,0);
+    const fees = 0;
+    return {date:start,value:round(Number(cost)+expense+fees)};
+  });
   return {
     currency: "TRY" as const,
     totalTRY,
@@ -146,6 +163,7 @@ export async function expenseBreakdown(db: Db, from: string, to: string, baseRep
     linesTotalTRY: linesTotal,
     rows,
     monthly,
+    expenseSeries,
     countByCurrency,
     conversionNote: needsRate ? "Yabancı para kayıtları TCMB satış kuruyla TL'ye çevrilir." : "",
     legacyWarning: rows.some(x=>x.fxMode==="current_for_legacy"),
