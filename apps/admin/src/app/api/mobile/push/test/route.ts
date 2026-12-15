@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
   try {
     await sendNativeAPNs(device, {
-      title: "ROSTA Coffee Co. — RR.ONE Test",
+      title: "Bildirim testi",
       body: "Bu bildirim Apple APNs üzerinden sunucudan gönderildi.",
       url: "/notifications",
       kind: "test",
