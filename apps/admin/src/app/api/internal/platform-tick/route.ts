@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import { enqueueDailyBackupPushIfDue } from "@/lib/dailyBackupPush";
 import { kickAdminPushWorker } from "@/lib/pushWorker";
 import { runRRoneNativePush } from "@/lib/rroneNativePush";
+import { enqueueRRonePaytrReport } from "@/lib/rronePaytrNotices";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -108,8 +109,8 @@ async function runPushCycle() {
   if (!backupReminder.ok) {
     console.warn("[rosta-platform-tick] daily backup reminder enqueue failed", backupReminder);
   }
-  const [push, native] = await Promise.all([kickAdminPushWorker(), runRRoneNativePush().catch(() => ({ok:false,error:"Native worker failed"}))]);
-  return { ...push, native, backupReminder };
+  const push = await kickAdminPushWorker();
+  return { ...push, backupReminder };
 }
 
 async function boundedPushWorker() {
@@ -193,6 +194,13 @@ async function run(request: Request) {
   ]);
 
   after(async () => {
+    // Native APNs failure/latency must not make existing web push health fail.
+    const native = await runRRoneNativePush().catch(() => ({ok:false}));
+    if (!native.ok) console.warn("[platform-tick] RR.ONE native push worker failed", {bucket});
+    if (minute % 30 === 6) {
+      const paytrNotice = await enqueueRRonePaytrReport(now).catch(() => ({ok:false}));
+      if (!paytrNotice.ok) console.warn("[platform-tick] RR.ONE PayTR report notice unavailable", {bucket});
+    }
     const tasks = [
       {
         path: "/api/internal/service-health-monitor-v4",
