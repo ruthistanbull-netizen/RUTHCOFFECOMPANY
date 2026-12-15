@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { kickAdminPushWorker } from "@/lib/pushWorker";
+import { runRRoneNativePush } from "@/lib/rroneNativePush";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,8 +15,9 @@ async function run(request: Request) {
   }
 
   try {
+    const native = await runRRoneNativePush().catch(() => ({ok:false,error:"Native push worker failed"}));
     const result = await kickAdminPushWorker();
-    return NextResponse.json(result, {
+    return NextResponse.json({ ...result, native }, {
       status: result.ok ? 200 : 503,
       headers: { "Cache-Control": "no-store" },
     });
