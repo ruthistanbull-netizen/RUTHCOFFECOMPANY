@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { panelRole } from "@/lib/adminPanelPolicy";
 import { APNsError, mobileAPNsConfigured, mobileDevicesFrom, sendNativeAPNs } from "@/lib/mobileApns";
-type Claim = {id:string;device_id:string;profile_id:string;kind:string;title:string;body:string;target_url:string;attempts:number};
+import { formatRRoneNotification } from "@/lib/rroneNotificationText";
+type Claim = {event_key:string;id:string;device_id:string;profile_id:string;kind:string;title:string;body:string;target_url:string;attempts:number};
 export async function runRRoneNativePush() {
   if (!mobileAPNsConfigured()) return { ok:true, skipped:true };
   const db=getSupabaseAdmin(), lease=randomUUID();
@@ -32,7 +33,14 @@ export async function runRRoneNativePush() {
         if(user.error) throw new Error("Live role lookup failed");
         if(!user.data.user||!["owner","admin"].includes(panelRole(user.data.user)||"")) patch={status:"cancelled",lease:null,lease_until:null};
         else {
-          await sendNativeAPNs(device,{title:"ROSTA Coffee Co."+" — "+row.title,body:row.body,url:row.target_url,kind:row.kind,brand:"rosta",eventId:row.id});
+          let health:Record<string,unknown>={};
+          if(row.kind==="health"&&row.event_key.startsWith("job:")){
+            // Look up the trusted originating event; old outbox rows still work if it was purged.
+            const source=await db.from("admin_push_jobs").select("payload").eq("dedupe_key",row.event_key.slice(4)).maybeSingle();
+            if(!source.error&&source.data?.payload&&typeof source.data.payload==="object") health=source.data.payload as Record<string,unknown>;
+          }
+          const notification=formatRRoneNotification("rosta",row.kind,row.title,row.body,health);
+          await sendNativeAPNs(device,{...notification,url:row.target_url,kind:row.kind,brand:"rosta",eventId:row.id});
           patch={status:"accepted",lease:null,lease_until:null,last_error:null};
           await db.from("admin_mobile_push_devices").update({last_success_at:new Date().toISOString(),last_error:null}).eq("id",device.id).eq("admin_profile_id",row.profile_id);
         }
