@@ -7,6 +7,7 @@ import {
 import { requireAdmin } from "@/lib/auth";
 import { enqueueDailyBackupPushIfDue } from "@/lib/dailyBackupPush";
 import { kickAdminPushWorker } from "@/lib/pushWorker";
+import { runRRoneNativePush } from "@/lib/rroneNativePush";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,8 +108,8 @@ async function runPushCycle() {
   if (!backupReminder.ok) {
     console.warn("[rosta-platform-tick] daily backup reminder enqueue failed", backupReminder);
   }
-  const push = await kickAdminPushWorker();
-  return { ...push, backupReminder };
+  const [push, native] = await Promise.all([kickAdminPushWorker(), runRRoneNativePush().catch(() => ({ok:false,error:"Native worker failed"}))]);
+  return { ...push, native, backupReminder };
 }
 
 async function boundedPushWorker() {

@@ -11,6 +11,8 @@ export async function runRRoneNativePush() {
   if(due.error) return {ok:false,error:"Order reminder queue unavailable"};
   const finance=await db.rpc("finance_enqueue_due_reminders");
   if(finance.error && !["42883","PGRST202"].includes(finance.error.code||"")) return {ok:false,error:"Finance reminder queue unavailable"};
+  const operations=await db.rpc("rrone_enqueue_due_operations");
+  if(operations.error) return {ok:false,error:"Operational reminder queue unavailable"};
   const claimed=await db.rpc("rrone_claim_native",{p_lease:lease});
   if(claimed.error) return {ok:false,error:"Native queue unavailable"};
   const rows=(claimed.data||[]) as Claim[];
