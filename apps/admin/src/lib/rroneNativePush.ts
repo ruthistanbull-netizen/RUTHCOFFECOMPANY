@@ -32,7 +32,11 @@ export async function runRRoneNativePush() {
         if(user.error) throw new Error("Live role lookup failed");
         if(!user.data.user||!["owner","admin"].includes(panelRole(user.data.user)||"")) patch={status:"cancelled",lease:null,lease_until:null};
         else {
-          await sendNativeAPNs(device,{title:"ROSTA Coffee Co."+" — "+row.title,body:row.body,url:row.target_url,kind:row.kind,brand:"rosta",eventId:row.id});
+          // Reconstruct fixed contact notification copy at the final sender.
+          const contact = row.kind==="contact" && row.target_url.split("?")[0]==="/contact-messages";
+          const title = contact ? "ROSTA Coffee Co. \u2014 Yeni ileti\u015fim mesaj\u0131" : "ROSTA Coffee Co."+" — "+row.title;
+          const body = contact ? "\u0130leti\u015fim kutunu kontrol et." : row.body;
+          await sendNativeAPNs(device,{title,body,url:row.target_url,kind:row.kind,brand:"rosta",eventId:row.id});
           patch={status:"accepted",lease:null,lease_until:null,last_error:null};
           await db.from("admin_mobile_push_devices").update({last_success_at:new Date().toISOString(),last_error:null}).eq("id",device.id).eq("admin_profile_id",row.profile_id);
         }
