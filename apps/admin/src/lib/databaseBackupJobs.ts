@@ -154,7 +154,8 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
         });
         if (error) throw new Error(`${tableLabel} yedeklenemedi: ${error.message || "Bilinmeyen hata"}`);
 
-        const rows = Array.isArray(data) ? data : [];
+        if (!Array.isArray(data)) throw new Error(`${tableLabel} geçersiz yedek verisi döndürdü.`);
+        const rows = data;
         if (stopped) return;
         for (const row of rows) {
           const line = JSON.stringify(row);
@@ -189,7 +190,7 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
         data: body,
       });
       tableResults.push({ schema: schemaName, table: tableName, rows: rowCount });
-      job.processedTables = tableIndex + 1;
+      job.processedTables += 1;
       setProgress(
         job,
         5 + (job.processedTables / tables.length) * 88,
