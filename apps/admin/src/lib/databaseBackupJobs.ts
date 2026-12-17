@@ -2,7 +2,8 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { createStoredZip, type ZipEntry } from "@/lib/zipStore";
 
-const CHUNK_SIZE = 1000;
+const CHUNK_SIZE = 3000;
+const TABLE_CONCURRENCY = 3;
 const MAX_ARCHIVE_BYTES = 300 * 1024 * 1024;
 const COMPLETED_JOB_TTL_MS = 30 * 60_000;
 const FAILED_JOB_TTL_MS = 10 * 60_000;
@@ -125,7 +126,9 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
       ].join("\n"),
     });
 
-    for (let tableIndex = 0; tableIndex < tables.length; tableIndex += 1) {
+    let nextTable = 0;
+    let stopped = false;
+    async function exportTable(tableIndex: number) {
       const table = tables[tableIndex];
       const schemaName = String(table.schema_name || "");
       const tableName = String(table.table_name || "");
@@ -137,12 +140,12 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
 
       setProgress(
         job,
-        5 + (tableIndex / tables.length) * 88,
+        5 + (job.processedTables / tables.length) * 88,
         `${tableLabel} yedekleniyor`,
         tableLabel,
       );
 
-      while (true) {
+      while (!stopped) {
         const { data, error } = await supabase.rpc("rosta_backup_table_chunk", {
           p_schema: schemaName,
           p_table: tableName,
@@ -152,7 +155,15 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
         if (error) throw new Error(`${tableLabel} yedeklenemedi: ${error.message || "Bilinmeyen hata"}`);
 
         const rows = Array.isArray(data) ? data : [];
-        for (const row of rows) lines.push(JSON.stringify(row));
+        if (stopped) return;
+        for (const row of rows) {
+          const line = JSON.stringify(row);
+          archiveSourceBytes += Buffer.byteLength(line, "utf8") + 1;
+          if (archiveSourceBytes > MAX_ARCHIVE_BYTES) {
+            throw new Error("Veritabanı yedeği güvenli indirme sınırını aştı. Sunucu seviyesinde pg_dump yedeği kullanılmalı.");
+          }
+          lines.push(line);
+        }
         rowCount += rows.length;
         job.processedRows += rows.length;
         offset += rows.length;
@@ -161,7 +172,7 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
           const tableFraction = Math.min(0.98, rowCount / estimatedRows);
           setProgress(
             job,
-            5 + ((tableIndex + tableFraction) / tables.length) * 88,
+            5 + ((job.processedTables + tableFraction) / tables.length) * 88,
             `${tableLabel} yedekleniyor · ${rowCount.toLocaleString("tr-TR")} satır`,
             tableLabel,
           );
@@ -171,10 +182,7 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
       }
 
       const body = Buffer.from(lines.length ? `${lines.join("\n")}\n` : "", "utf8");
-      archiveSourceBytes += body.length;
-      if (archiveSourceBytes > MAX_ARCHIVE_BYTES) {
-        throw new Error("Veritabanı yedeği güvenli indirme sınırını aştı. Sunucu seviyesinde pg_dump yedeği kullanılmalı.");
-      }
+      if (stopped) return;
 
       entries.push({
         name: `data/${safePart(schemaName)}/${safePart(tableName)}.jsonl`,
@@ -190,6 +198,21 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
       );
     }
 
+    async function worker() {
+      while (!stopped && nextTable < tables.length) {
+        const index = nextTable++;
+        try { await exportTable(index); }
+        catch (error) { stopped = true; throw error; }
+      }
+    }
+    const results = await Promise.allSettled(Array.from(
+      { length: Math.min(TABLE_CONCURRENCY, tables.length) }, () => worker(),
+    ));
+    const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failed) throw failed.reason;
+    if (job.processedTables !== tables.length) throw new Error("Yedek tabloları tamamlanamadı.");
+    tableResults.sort((a,b) => a.schema.localeCompare(b.schema) || a.table.localeCompare(b.table));
+
     setProgress(job, 95, "Manifest dosyası ekleniyor", null);
     entries.push({
       name: "manifest.json",
@@ -202,7 +225,7 @@ async function runBackup(job: DatabaseBackupJob, supabase: SupabaseAdminLike) {
     });
 
     setProgress(job, 97, "ZIP arşivi oluşturuluyor", null);
-    const zip = createStoredZip(entries);
+    const zip = createStoredZip(entries, true);
     const filename = `rosta-supabase-backup-${stamp()}.zip`;
 
     job.archive = zip;
