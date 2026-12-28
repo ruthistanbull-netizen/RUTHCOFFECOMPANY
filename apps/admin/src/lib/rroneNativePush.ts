@@ -1,8 +1,9 @@
+import { repairRRoneDeliveryCopy, suppressRRonePushKind, formatRRoneOrderCopy } from "@/lib/rroneNotificationEncoding";
 import { randomUUID } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { panelRole } from "@/lib/adminPanelPolicy";
 import { APNsError, mobileAPNsConfigured, mobileDevicesFrom, sendNativeAPNs } from "@/lib/mobileApns";
-type Claim = {id:string;device_id:string;profile_id:string;kind:string;title:string;body:string;target_url:string;attempts:number};
+type Claim = {event_key:string;id:string;device_id:string;profile_id:string;kind:string;title:string;body:string;target_url:string;attempts:number};
 export async function runRRoneNativePush() {
   if (!mobileAPNsConfigured()) return { ok:true, skipped:true };
   const db=getSupabaseAdmin(), lease=randomUUID();
@@ -17,6 +18,12 @@ export async function runRRoneNativePush() {
   if(claimed.error) return {ok:false,error:"Native queue unavailable"};
   const rows=(claimed.data||[]) as Claim[];
   const results=await Promise.all(rows.map(async row=>{
+    // RR.ONE operators do not want shipping-state push alerts. Cancel only this
+    // admin outbox row; customer shipping notices and critical health alerts stay intact.
+    if (suppressRRonePushKind(row.kind)) {
+      const update = await db.from("rrone_native_outbox").update({status:"cancelled",lease:null,lease_until:null,last_error:"shipping_push_disabled"}).eq("id",row.id).eq("lease",lease);
+      return !update.error;
+    }
     const retry=(error:string)=>({status:"pending",due_at:new Date(Date.now()+Math.min(30,2**row.attempts)*60000).toISOString(),last_error:error.slice(0,200),lease:null,lease_until:null});
     let patch:Record<string,unknown>;
     try {
@@ -36,7 +43,17 @@ export async function runRRoneNativePush() {
           const contact = row.kind==="contact" && row.target_url.split("?")[0]==="/contact-messages";
           const title = contact ? "ROSTA Coffee Co. \u2014 Yeni ileti\u015fim mesaj\u0131" : "ROSTA Coffee Co."+" — "+row.title;
           const body = contact ? "\u0130leti\u015fim kutunu kontrol et." : row.body;
-          await sendNativeAPNs(device,{title,body,url:row.target_url,kind:row.kind,brand:"rosta",eventId:row.id});
+          let notification=repairRRoneDeliveryCopy("rosta",row.kind,{title,body});
+          if (row.kind === "order") {
+            let payload: Record<string, unknown> = {};
+            if (row.event_key?.startsWith("job:")) {
+              const source = await db.from("admin_push_jobs").select("kind,payload").eq("dedupe_key",row.event_key.slice(4)).maybeSingle();
+              if (source.error) throw new Error("Order notification source lookup failed");
+              if (source.data?.kind === "order" && source.data.payload && typeof source.data.payload === "object") payload = source.data.payload as Record<string, unknown>;
+            }
+            notification = formatRRoneOrderCopy("rosta",payload);
+          }
+          await sendNativeAPNs(device,{...notification,url:row.target_url,kind:row.kind,brand:"rosta",eventId:row.id});
           patch={status:"accepted",lease:null,lease_until:null,last_error:null};
           await db.from("admin_mobile_push_devices").update({last_success_at:new Date().toISOString(),last_error:null}).eq("id",device.id).eq("admin_profile_id",row.profile_id);
         }
