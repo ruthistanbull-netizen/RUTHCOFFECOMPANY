@@ -58,3 +58,34 @@ export function formatRRoneOrderCopy(brand: Brand, payload: Record<string, unkno
     return { title: label, body: fallback.order.body };
   }
 }
+
+/** Rebuild monetary reminders from the unchanged queue data, without guessing missing amounts. */
+export function formatRRoneFinanceReminder(brand: Brand, eventKey: string, target: string, copy: Copy, payload: Record<string, unknown> = {}): Copy | null {
+  if (!/^\/finance\/payables(?:[/?#]|$)/.test(target)) return null;
+  const safeText = (value: unknown) => typeof value === "string" && !hasEncodingLoss(value, "reminder")
+    ? Array.from(value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()).slice(0, 100).join("") : "";
+  const label = names[brand] + " \u2014 ";
+  if (eventKey.startsWith("overdue:")) {
+    // SQL stores the original item in the title, elapsed days and amount in body.
+    // Digits and currency are intact even when Turkish letters became '?'/U+FFFD.
+    const item = safeText(copy.title.match(/:\s*(.+)$/)?.[1]);
+    const days = copy.body.match(/\b([0-9]{1,6})\s+g[üu?\ufffd]nd[üu?\ufffd]r\b/i)?.[1];
+    const money = copy.body.match(/Kalan tutar:\s*([0-9]+(?:[.,][0-9]+)*)\s*(TRY|TL|[A-Z]{3}|₺)(?=[.\s]|$)/i);
+    const moneyText = money ? money[1] + " " + (/^(TRY|TL|₺)$/i.test(money[2]) ? "TL" : money[2].toUpperCase()) : "";
+    return {
+      title: label + "Geciken \u00f6deme" + (item ? ": " + item : ""),
+      body: [days ? days + " g\u00fcnd\u00fcr gecikiyor." : "\u00d6demenin vadesi ge\u00e7ti.",
+        moneyText ? "Kalan tutar: " + moneyText + "." : "Finans \u2192 \u00d6denecekler b\u00f6l\u00fcm\u00fcn\u00fc kontrol et."].join(" "),
+    };
+  }
+  const fallbackCopy = repairRRoneDeliveryCopy(brand, "reminder", copy);
+  const item = safeText(payload.title) || "Gider";
+  const rawAmount = payload.amount;
+  const value = typeof rawAmount === "number" || (typeof rawAmount === "string" && rawAmount.trim()) ? Number(rawAmount) : NaN;
+  const currency = typeof payload.currency === "string" && /^[A-Z]{3}$/i.test(payload.currency.trim()) ? payload.currency.trim().toUpperCase() : "";
+  if (safeText(payload.finance_entry_id) && Number.isFinite(value) && value >= 0 && currency) {
+    const number = new Intl.NumberFormat("tr-TR", {minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2}).format(value);
+    return {title: label + "\u00d6deme g\u00fcn\u00fc", body: item + " \u00b7 " + number + " " + (currency === "TRY" ? "TL" : currency) + " \u00f6denmeyi bekliyor."};
+  }
+  return {title: label + "\u00d6deme g\u00fcn\u00fc",body: fallbackCopy.body};
+}
