@@ -41,3 +41,20 @@ export function repairRRoneDeliveryCopy(brand: Brand, kind: string, copy: Copy):
   return { title: badTitle ? namePrefix + safe.title : copy.title, body: badBody ? safe.body : copy.body };
 }
 export function suppressRRonePushKind(kind: string): boolean { return kind === "shipping"; }
+
+export function formatRRoneOrderCopy(brand: Brand, payload: Record<string, unknown> = {}): Copy {
+  const label = names[brand] + " \u2014 Yeni sipari\u015f";
+  const rawName = typeof payload.customer_name === "string" ? payload.customer_name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "";
+  const name = rawName && !hasEncodingLoss(rawName, "order") ? Array.from(rawName).slice(0, 80).join("") : "M\u00fc\u015fteri";
+  const rawAmount = payload.total_amount;
+  const value = typeof rawAmount === "number" || (typeof rawAmount === "string" && rawAmount.trim() !== "") ? Number(rawAmount) : NaN;
+  const rawCurrency = typeof payload.currency === "string" ? payload.currency.trim().toUpperCase() : "";
+  const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : "TRY";
+  if (!Number.isFinite(value) || value < 0) return { title: label, body: rawName && name !== "M\u00fc\u015fteri" ? name + " yeni bir sipari\u015f verdi." : fallback.order.body };
+  try {
+    const amount = new Intl.NumberFormat("tr-TR", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
+    return { title: label, body: name + " " + amount + " tutar\u0131nda al\u0131\u015fveri\u015f yapt\u0131." };
+  } catch {
+    return { title: label, body: fallback.order.body };
+  }
+}
