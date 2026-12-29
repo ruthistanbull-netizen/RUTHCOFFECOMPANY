@@ -1,3 +1,4 @@
+import { resolveCartProductName } from "@/lib/cartProductName";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { applyRange } from "@/lib/ranges";
@@ -54,7 +55,7 @@ function normalizeItems(items: unknown, lookups: Awaited<ReturnType<typeof build
     const product = (productId && lookups.productsById.get(productId)) || (slug && lookups.productsBySlug.get(slug)) || null;
     const variant = variantId ? lookups.variantsById.get(variantId) || null : null;
     const resolvedSlug = slug || product?.slug || "";
-    const productName = clean(item.productName) || clean(item.product_name) || clean(item.name) || product?.name || "Ürün";
+    const productName = resolveCartProductName(clean(item.productName) || clean(item.product_name) || clean(item.name) || clean(item.product?.name), product?.name, resolvedSlug);
     const productImage = productId ? lookups.productImages.get(productId) : product?.id ? lookups.productImages.get(String(product.id)) : "";
     // Ana fotoğraf her zaman katalog ana fotoğrafı; varyant görseli buna öncelik veremez.
     const imageCandidates = uniqueImages([productImage, product?.main_image_url, directImage(item)]);

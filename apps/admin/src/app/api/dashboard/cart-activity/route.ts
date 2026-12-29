@@ -1,3 +1,4 @@
+import { resolveCartProductName } from "@/lib/cartProductName";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { applyRange } from "@/lib/ranges";
@@ -303,7 +304,7 @@ export async function GET(request: Request) {
 
           return {
             ...item,
-            product_name: item.product_name || clean(product?.name) || "Ürün",
+            product_name: resolveCartProductName(item.product_name, product?.name, item.product_slug),
             price: resolvedPrice,
             image_url: imageUrl,
           };

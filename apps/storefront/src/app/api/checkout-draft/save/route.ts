@@ -128,7 +128,7 @@ async function resolveCanonicalPrices(
 
   const [productsResult, variantsResult] = await Promise.all([
     slugs.length
-      ? supabase.from("products").select("id, slug, price, status").in("slug", slugs)
+      ? supabase.from("products").select("id, slug, name, price, status").in("slug", slugs)
       : Promise.resolve({ data: [], error: null }),
     variantIds.length
       ? supabase.from("product_variants").select("id, product_id, price, is_active").in("id", variantIds)
@@ -161,6 +161,7 @@ async function resolveCanonicalPrices(
     return {
       ...item,
       productId: String(product.id),
+      productName: clean(product?.name) || item.productName,
       unitPrice,
       totalPrice: Number((unitPrice * item.quantity).toFixed(2)),
     };
