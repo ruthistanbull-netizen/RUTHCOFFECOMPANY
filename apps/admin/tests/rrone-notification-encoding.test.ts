@@ -26,3 +26,13 @@ test("do not invent a name or amount when source payload is absent",()=>{assert.
 test("overdue financial copy preserves item, days and original amount for both brands",()=>{for(const brand of ["ruth","rosta"] as const){const result=financeCopy(brand,"overdue:example","/finance/payables",{title:"Geciken ?deme: Muhasebe",body:"Muhasebe 4 g?nd?r gecikiyor. Kalan tutar: 1500 TRY."});assert.equal(result?.body,"4 gündür gecikiyor. Kalan tutar: 1500 TL.");assert.match(result?.title||"",/Geciken ödeme: Muhasebe$/);}});
 test("due financial copy preserves clean stored text or reconstructs from true job amount",()=>{assert.equal(financeCopy("ruth","job:x","/finance/payables",{title:"?deme g?n?",body:"Kira · 1.500 TL ödenmeyi bekliyor."})?.body,"Kira · 1.500 TL ödenmeyi bekliyor.");assert.equal(financeCopy("rosta","job:x","/finance/payables",{title:"?deme g?n?",body:"Bozuk ?"}, {finance_entry_id:"123",title:"Muhasebe",amount:419.88,currency:"TRY"})?.body,"Muhasebe · 419,88 TL ödenmeyi bekliyor.");});
 test("finance fallback never invents missing value and excludes non-finance route",()=>{const copy={title:"Geciken ?deme: ?sim",body:"Bozuk ?"};assert.equal(financeCopy("ruth","overdue:x","/finance/payables",copy)?.body,"Ödemenin vadesi geçti. Finans → Ödenecekler bölümünü kontrol et.");assert.equal(financeCopy("ruth","overdue:x","/orders",copy),null);});
+
+import { rroneNotificationSound } from "../src/lib/mobileApns.ts";
+test("cash register sound is limited to RR.ONE new orders in both brands",()=>{
+  for (const brand of ["ruth","rosta"]) {
+    assert.equal(rroneNotificationSound("com.rrhub.ios",brand,"order"),"RROrder.caf");
+    for (const kind of Object.keys(cases).filter(k=>k!=="order")) assert.equal(rroneNotificationSound("com.rrhub.ios",brand,kind),"default");
+  }
+  assert.equal(rroneNotificationSound("com.ruthistanbul.shopping","ruth-store","order"),"default");
+  assert.equal(rroneNotificationSound("com.rrhub.ios","ruth-store","order"),"default");
+});

@@ -8,6 +8,12 @@ export type MobilePushDevice = {
   bundle_id: string;
 };
 
+// Only RR.ONE's new-order alert uses the bundled cash-register sound.
+export function rroneNotificationSound(bundleID: string, brand: string, kind: string): string {
+  return bundleID === "com.rrhub.ios" && (brand === "ruth" || brand === "rosta") && kind === "order"
+    ? "RROrder.caf" : "default";
+}
+
 export class APNsError extends Error {
   constructor(public readonly statusCode: number, message: string) {
     super(message);
@@ -74,7 +80,7 @@ export async function sendNativeAPNs(
   const payload = JSON.stringify({
     aps: {
       alert: { title: message.title.slice(0, 140), body: message.body.slice(0, 240) },
-      sound: "default",
+      sound: rroneNotificationSound(device.bundle_id, message.brand, message.kind),
       "thread-id": "RRHub." + message.brand,
     },
     brand: message.brand,
